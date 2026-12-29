@@ -1,0 +1,68 @@
+{
+  "imgsz": 960,
+  "rekomendasi": "C_freeze",
+  "ultralytics": "8.4.263",
+  "coco_weights": "yolov8s_coco.pt",
+  "systems": {
+    "A": {
+      "weights": "yolov8s_coco.pt",
+      "conf_p": 0.2,
+      "conf_h": null,
+      "conf_coco": null,
+      "best_epoch": null,
+      "status_fit": null,
+      "mae_valid": 4.5361,
+      "mae_test": 5.0838
+    },
+    "B": {
+      "weights": "model_B_person_best.pt",
+      "conf_p": 0.4,
+      "conf_h": null,
+      "conf_coco": null,
+      "best_epoch": 80,
+      "status_fit": "Good Fit",
+      "mae_valid": 1.2681,
+      "mae_test": 1.7485
+    },
+    "C": {
+      "weights": "model_C_person_head_best.pt",
+      "conf_p": 0.5,
+      "conf_h": 0.3,
+      "conf_coco": null,
+      "best_epoch": 80,
+      "status_fit": "Good Fit",
+      "mae_valid": 1.2741,
+      "mae_test": 1.3772
+    },
+    "C_freeze": {
+      "weights": "model_Cfreeze_best.pt",
+      "conf_p": 0.75,
+      "conf_h": 0.2,
+      "conf_coco": null,
+      "best_epoch": 97,
+      "status_fit": "Good Fit",
+      "mae_valid": 1.259,
+      "mae_test": 1.2754
+    },
+    "C_reg": {
+      "weights": "model_Creg_best.pt",
+      "conf_p": 0.7,
+      "conf_h": 0.3,
+      "conf_coco": null,
+      "best_epoch": 81,
+      "status_fit": "Good Fit",
+      "mae_valid": 1.2771,
+      "mae_test": 1.6048
+    },
+    "D": {
+      "weights": "model_Creg_best.pt",
+      "conf_p": 0.3,
+      "conf_h": 0.45,
+      "conf_coco": 0.75,
+      "best_epoch": 81,
+      "status_fit": "Good Fit",
+      "mae_valid": 1.3343,
+      "mae_test": 1.2635
+    }
+  }
+}

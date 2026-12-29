@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo Deteksi Orang CCTV - C_freeze</title>
+  <style>
+    :root {
+      --bg: #f4f5f7;
+      --surface: #ffffff;
+      --border: #d1d5db;
+      --text: #111827;
+      --muted: #4b5563;
+      --accent: #111827;
+      --accent-hover: #1f2937;
+      --body-color: #15803d;
+      --body-bg: #ecfdf5;
+      --head-color: #c2410c;
+      --head-bg: #fff7ed;
+      --error-color: #991b1b;
+      --error-bg: #fef2f2;
+      --error-border: #fca5a5;
+      --focus: #2563eb;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      color: var(--text);
+      background-color: var(--bg);
+    }
+
+    a, button, select, input, label[for] {
+      cursor: pointer;
+    }
+
+    button:disabled, select:disabled, input:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 36px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px 16px;
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px;
+    }
+
+    .panel h2 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .mode-group {
+      border: 0;
+      padding: 0;
+      margin: 0 0 16px;
+    }
+
+    .mode-group legend {
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+      padding: 0;
+    }
+
+    .mode-options {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .mode-option {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .mode-option input {
+      margin: 0;
+      accent-color: var(--accent);
+    }
+
+    .mode-option:has(input:checked) {
+      border-color: var(--accent);
+      background: #e5e7eb;
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .field input[type="number"],
+    .field input[type="file"] {
+      width: 100%;
+      min-height: 44px;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font: inherit;
+      font-size: 0.95rem;
+      color: var(--text);
+      background: var(--surface);
+    }
+
+    .field-hint {
+      margin: 6px 0 0;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .btn {
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font: inherit;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #f3f4f6;
+    }
+
+    .alert {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--error-border);
+      background: var(--error-bg);
+      color: var(--error-color);
+      font-size: 0.9rem;
+    }
+
+    .model-meta {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 0.86rem;
+    }
+
+    .model-meta dl {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 4px 10px;
+      margin: 0;
+    }
+
+    .model-meta dt {
+      color: var(--muted);
+    }
+
+    .model-meta dd {
+      margin: 0;
+      font-weight: 600;
+      text-align: right;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 14px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .swatch-body {
+      background: var(--body-color);
+    }
+
+    .swatch-head {
+      background: var(--head-color);
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .metric {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      background: var(--surface);
+    }
+
+    .metric-body {
+      background: var(--body-bg);
+      border-color: #a7f3d0;
+    }
+
+    .metric-head {
+      background: var(--head-bg);
+      border-color: #fed7aa;
+    }
+
+    .metric-label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .metric-value {
+      display: block;
+      font-size: 1.5rem;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--text);
+    }
+
+    .metric-body .metric-value {
+      color: var(--body-color);
+    }
+
+    .metric-head .metric-value {
+      color: var(--head-color);
+    }
+
+    .viewer-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .status-text {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #111827;
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .viewport img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .placeholder {
+      padding: 24px;
+      text-align: center;
+      color: #e5e7eb;
+      max-width: 420px;
+    }
+
+    .placeholder strong {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 1rem;
+      color: #ffffff;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    @media (max-width: 860px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Demo Deteksi Orang CCTV</h1>
+        <p class="subtitle">YOLOv8s + 1-to-1 Hungarian Matching ({{ model_info.system }})</p>
+      </div>
+      <p class="subtitle">Sumber: kamera lokal atau unggah video</p>
+    </header>
+
+    <main class="layout">
+      <section class="panel" aria-labelledby="control-heading">
+        <h2 id="control-heading">Pilih Sumber Uji</h2>
+        <form id="source-form">
+          <fieldset class="mode-group">
+            <legend>Mode input</legend>
+            <div class="mode-options">
+              <label class="mode-option" for="mode-camera">
+                <input id="mode-camera" type="radio" name="mode" value="camera" checked>
+                Kamera
+              </label>
+              <label class="mode-option" for="mode-video">
+                <input id="mode-video" type="radio" name="mode" value="video">
+                Video
+              </label>
+            </div>
+          </fieldset>
+
+          <div id="camera-panel" class="field">
+            <label for="camera-index">Indeks kamera</label>
+            <input id="camera-index" name="camera_index" type="number" min="0" max="9" step="1" value="0">
+            <p class="field-hint">Biasanya 0 untuk webcam bawaan, 1 untuk kamera USB tambahan.</p>
+          </div>
+
+          <div id="video-panel" class="field hidden">
+            <label for="video-file">Pilih file video (MP4, AVI, MOV, MKV, WEBM)</label>
+            <input id="video-file" name="video" type="file" accept=".mp4,.avi,.mov,.mkv,.webm,video/*">
+            <p class="field-hint">Video diputar berulang. Pada CPU, frame dapat dilompati agar mendekati waktu nyata.</p>
+          </div>
+
+          <div class="actions">
+            <button id="btn-start" class="btn btn-primary" type="submit">Mulai Deteksi</button>
+            <button id="btn-stop" class="btn btn-secondary" type="button" disabled>Hentikan</button>
+          </div>
+
+          <div id="error-box" class="alert hidden" role="alert"></div>
+        </form>
+
+        <div class="legend" aria-label="Keterangan warna kotak deteksi">
+          <span class="legend-item"><span class="swatch swatch-body" aria-hidden="true"></span>Tubuh (person)</span>
+          <span class="legend-item"><span class="swatch swatch-head" aria-hidden="true"></span>Hanya kepala (oklusi)</span>
+        </div>
+
+        <div class="model-meta">
+          <dl>
+            <dt>Model</dt><dd>{{ model_info.system }}</dd>
+            <dt>Ukuran input</dt><dd>{{ model_info.imgsz }} px</dd>
+            <dt>Ambang person / head</dt><dd>{{ model_info.conf_p }} / {{ model_info.conf_h }}</dd>
+            <dt>Epoch terbaik</dt><dd>{{ model_info.best_epoch }}</dd>
+            <dt>Status fit</dt><dd>{{ model_info.status_fit }}</dd>
+            <dt>MAE VALID / TEST</dt><dd>{{ "%.3f"|format(model_info.mae_valid) }} / {{ "%.3f"|format(model_info.mae_test) }}</dd>
+          </dl>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="viewer-heading">
+        <div class="metrics" aria-live="polite">
+          <div class="metric">
+            <span class="metric-label">Total Orang</span>
+            <span id="metric-total" class="metric-value">0</span>
+          </div>
+          <div class="metric metric-body">
+            <span class="metric-label">Tubuh Terlihat</span>
+            <span id="metric-body" class="metric-value">0</span>
+          </div>
+          <div class="metric metric-head">
+            <span class="metric-label">Hanya Kepala (Oklusi)</span>
+            <span id="metric-head" class="metric-value">0</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">FPS</span>
+            <span id="metric-fps" class="metric-value">0.0</span>
+          </div>
+        </div>
+
+        <div class="viewer-header">
+          <h2 id="viewer-heading" style="margin: 0;">Pratinjau Deteksi</h2>
+          <span id="status-text" class="status-text" aria-live="polite">Belum ada sumber aktif</span>
+        </div>
+
+        <div class="viewport">
+          <img id="video-stream" class="hidden" width="1280" height="720" alt="Hasil deteksi CCTV langsung">
+          <div id="placeholder" class="placeholder">
+            <strong id="placeholder-title">Belum ada kamera atau video aktif</strong>
+            <span id="placeholder-desc">Pilih indeks kamera atau unggah file video di panel kiri, lalu tekan Mulai Deteksi.</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const form = document.getElementById("source-form");
+    const modeCamera = document.getElementById("mode-camera");
+    const modeVideo = document.getElementById("mode-video");
+    const cameraPanel = document.getElementById("camera-panel");
+    const videoPanel = document.getElementById("video-panel");
+    const cameraIndexInput = document.getElementById("camera-index");
+    const videoFileInput = document.getElementById("video-file");
+    const btnStart = document.getElementById("btn-start");
+    const btnStop = document.getElementById("btn-stop");
+    const errorBox = document.getElementById("error-box");
+    const statusText = document.getElementById("status-text");
+    const streamImg = document.getElementById("video-stream");
+    const placeholder = document.getElementById("placeholder");
+    const placeholderTitle = document.getElementById("placeholder-title");
+    const placeholderDesc = document.getElementById("placeholder-desc");
+    const metricTotal = document.getElementById("metric-total");
+    const metricBody = document.getElementById("metric-body");
+    const metricHead = document.getElementById("metric-head");
+    const metricFps = document.getElementById("metric-fps");
+
+    let pollTimer = null;
+    let isLoading = false;
+
+    function syncModeUI() {
+      const isCamera = modeCamera.checked;
+      cameraPanel.classList.toggle("hidden", !isCamera);
+      videoPanel.classList.toggle("hidden", isCamera);
+    }
+
+    function showError(msg) {
+      if (!msg) {
+        errorBox.textContent = "";
+        errorBox.classList.add("hidden");
+        return;
+      }
+      errorBox.textContent = msg;
+      errorBox.classList.remove("hidden");
+    }
+
+    function setIdle(title, desc, labelText) {
+      streamImg.removeAttribute("src");
+      streamImg.classList.add("hidden");
+      placeholder.classList.remove("hidden");
+      placeholderTitle.textContent = title;
+      placeholderDesc.textContent = desc;
+      statusText.textContent = labelText;
+      btnStop.disabled = true;
+      btnStart.disabled = false;
+      metricTotal.textContent = "0";
+      metricBody.textContent = "0";
+      metricHead.textContent = "0";
+      metricFps.textContent = "0.0";
+      stopPolling();
+    }
+
+    function setLoading() {
+      isLoading = true;
+      showError("");
+      btnStart.disabled = true;
+      btnStop.disabled = true;
+      statusText.textContent = "Membuka sumber dan memuat model...";
+      streamImg.classList.add("hidden");
+      placeholder.classList.remove("hidden");
+      placeholderTitle.textContent = "Membuka sumber dan memuat model...";
+      placeholderDesc.textContent = "Proses frame pertama dapat memakan beberapa detik saat model dimuat.";
+    }
+
+    function stopPolling() {
+      if (pollTimer !== null) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    function startPolling() {
+      stopPolling();
+      pollTimer = setInterval(async () => {
+        if (isLoading) return;
+        try {
+          const res = await fetch("/status", { cache: "no-store" });
+          if (!res.ok) return;
+          const data = await res.json();
+          metricTotal.textContent = String(data.total ?? 0);
+          metricBody.textContent = String(data.body ?? 0);
+          metricHead.textContent = String(data.head_only ?? 0);
+          metricFps.textContent = Number(data.fps ?? 0).toFixed(1);
+          statusText.textContent = data.label || "";
+          if (data.error) {
+            showError(data.error);
+          }
+          if (!data.running) {
+            setIdle(
+              "Stream berhenti",
+              data.error || "Pilih sumber baru lalu tekan Mulai Deteksi.",
+              data.label || "Dihentikan"
+            );
+          }
+        } catch (_err) {
+          showError("Koneksi ke server lokal terputus.");
+        }
+      }, 600);
+    }
+
+    modeCamera.addEventListener("change", syncModeUI);
+    modeVideo.addEventListener("change", syncModeUI);
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const mode = modeCamera.checked ? "camera" : "video";
+      const formData = new FormData();
+      formData.append("mode", mode);
+
+      if (mode === "camera") {
+        formData.append("camera_index", cameraIndexInput.value);
+      } else {
+        const file = videoFileInput.files[0];
+        if (!file) {
+          showError("Silakan pilih file video terlebih dahulu.");
+          return;
+        }
+        formData.append("video", file);
+      }
+
+      setLoading();
+      try {
+        const res = await fetch("/start", { method: "POST", body: formData });
+        const data = await res.json();
+        isLoading = false;
+        if (!res.ok || !data.ok) {
+          const msg = data.error || "Gagal memulai deteksi.";
+          showError(msg);
+          setIdle("Gagal membuka sumber", msg, "Error");
+          return;
+        }
+
+        showError("");
+        btnStart.disabled = false;
+        btnStop.disabled = false;
+        statusText.textContent = data.label;
+        placeholder.classList.add("hidden");
+        streamImg.classList.remove("hidden");
+        streamImg.src = `/stream?gen=${encodeURIComponent(data.gen)}&t=${Date.now()}`;
+        startPolling();
+      } catch (_err) {
+        isLoading = false;
+        const msg = "Tidak dapat terhubung ke server Flask.";
+        showError(msg);
+        setIdle("Koneksi gagal", msg, "Error");
+      }
+    });
+
+    btnStop.addEventListener("click", async () => {
+      btnStop.disabled = true;
+      try {
+        await fetch("/stop", { method: "POST" });
+      } catch (_err) {
+        // Tetap bersihkan tampilan lokal bila server tidak merespons.
+      }
+      showError("");
+      setIdle(
+        "Stream dihentikan",
+        "Pilih indeks kamera atau unggah file video, lalu tekan Mulai Deteksi.",
+        "Dihentikan"
+      );
+    });
+
+    streamImg.addEventListener("error", () => {
+      if (!isLoading && !streamImg.classList.contains("hidden")) {
+        showError("Stream terputus atau gagal memuat frame.");
+      }
+    });
+
+    syncModeUI();
+  </script>
+</body>
+</html>
