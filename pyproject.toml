@@ -1,7 +1,7 @@
 [project]
 name = "demo-cctv"
 version = "0.1.0"
-description = "Demo Flask deteksi dan penghitungan orang CCTV (YOLOv8s C_freeze)"
+description = "Demo Flask deteksi dan penghitungan orang CCTV (YOLOv8s Sistem D Hybrid)"
 readme = "README.md"
 authors = [
     { name = "Chwyper" }

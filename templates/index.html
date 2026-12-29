@@ -3,28 +3,56 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Demo Deteksi Orang CCTV - C_freeze</title>
+  <title>Konsol Deteksi Orang CCTV - Sistem {{ initial_state.system }}</title>
   <style>
     :root {
-      --bg: #f4f5f7;
+      --bg: #f0f5fb;
       --surface: #ffffff;
-      --border: #d1d5db;
-      --text: #111827;
-      --muted: #4b5563;
-      --accent: #111827;
-      --accent-hover: #1f2937;
+      --surface-soft: #f8fbff;
+      --border: #cbd5e1;
+      --border-strong: #94a3b8;
+      --text: #0f172a;
+      --muted: #475569;
+      --blue: #1d4ed8;
+      --blue-hover: #1e40af;
+      --blue-soft: #eff6ff;
+      --blue-border: #bfdbfe;
+      --focus: #1d4ed8;
+
       --body-color: #15803d;
       --body-bg: #ecfdf5;
+      --body-border: #a7f3d0;
       --head-color: #c2410c;
       --head-bg: #fff7ed;
-      --error-color: #991b1b;
+      --head-border: #fed7aa;
+
+      --sepi-text: #065f46;
+      --sepi-bg: #ecfdf5;
+      --sepi-border: #6ee7b7;
+      --sedang-text: #92400e;
+      --sedang-bg: #fffbeb;
+      --sedang-border: #fcd34d;
+      --ramai-text: #991b1b;
+      --ramai-bg: #fef2f2;
+      --ramai-border: #fca5a5;
+      --idle-text: #334155;
+      --idle-bg: #f1f5f9;
+      --idle-border: #cbd5e1;
+
+      --error-text: #991b1b;
       --error-bg: #fef2f2;
       --error-border: #fca5a5;
-      --focus: #2563eb;
+      --ok-text: #065f46;
+      --ok-bg: #ecfdf5;
+      --ok-border: #6ee7b7;
     }
 
     *, *::before, *::after {
       box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
     }
 
     body {
@@ -36,7 +64,7 @@
       background-color: var(--bg);
     }
 
-    a, button, select, input, label[for] {
+    a[href], button, select, input, label[for] {
       cursor: pointer;
     }
 
@@ -51,66 +79,118 @@
     }
 
     .container {
-      max-width: 1120px;
+      max-width: 1200px;
       margin: 0 auto;
-      padding: 20px 16px 36px;
+      padding: 0 16px 32px;
     }
 
-    header {
+    .site-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+
+    .header-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 16px;
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       justify-content: space-between;
-      align-items: baseline;
-      gap: 8px 16px;
-      padding-bottom: 16px;
-      margin-bottom: 20px;
-      border-bottom: 1px solid var(--border);
+      gap: 12px 20px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      border-left: 4px solid var(--blue);
+      padding-left: 12px;
     }
 
     h1 {
       margin: 0;
-      font-size: 1.45rem;
+      font-size: 1.35rem;
       font-weight: 700;
+      color: var(--text);
       letter-spacing: -0.01em;
     }
 
     .subtitle {
       margin: 0;
-      font-size: 0.92rem;
+      font-size: 0.88rem;
       color: var(--muted);
+    }
+
+    .top-nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .top-nav a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 6px;
+      border: 1px solid var(--blue-border);
+      background: var(--blue-soft);
+      color: var(--blue);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .top-nav a:hover {
+      background: #dbeafe;
+      border-color: var(--blue);
     }
 
     .layout {
       display: grid;
-      grid-template-columns: 320px minmax(0, 1fr);
+      grid-template-columns: 340px minmax(0, 1fr);
       gap: 20px;
       align-items: start;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
     }
 
     .panel {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
       padding: 18px;
+      min-width: 0;
     }
 
-    .panel h2 {
+    .panel-title {
       margin: 0 0 12px;
-      font-size: 1rem;
+      font-size: 0.98rem;
       font-weight: 700;
+      color: var(--text);
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--bg);
     }
 
     .mode-group {
       border: 0;
       padding: 0;
-      margin: 0 0 16px;
+      margin: 0 0 14px;
     }
 
     .mode-group legend {
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       font-weight: 600;
       margin-bottom: 8px;
       padding: 0;
+      color: var(--text);
     }
 
     .mode-options {
@@ -129,56 +209,114 @@
       border: 1px solid var(--border);
       border-radius: 6px;
       background: var(--surface);
-      font-size: 0.95rem;
+      font-size: 0.94rem;
       font-weight: 600;
       color: var(--text);
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .mode-option:hover {
+      background: var(--surface-soft);
+      border-color: var(--border-strong);
     }
 
     .mode-option input {
       margin: 0;
-      accent-color: var(--accent);
+      accent-color: var(--blue);
     }
 
     .mode-option:has(input:checked) {
-      border-color: var(--accent);
-      background: #e5e7eb;
+      border-color: var(--blue);
+      background: var(--blue-soft);
+      color: var(--blue);
     }
 
     .field {
-      margin-bottom: 16px;
+      margin-bottom: 14px;
+    }
+
+    .field:last-child {
+      margin-bottom: 0;
     }
 
     .field label {
       display: block;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       font-weight: 600;
       margin-bottom: 6px;
+      color: var(--text);
     }
 
     .field input[type="number"],
-    .field input[type="file"] {
+    .field input[type="file"],
+    .field select {
       width: 100%;
       min-height: 44px;
-      padding: 9px 10px;
+      padding: 8px 10px;
       border: 1px solid var(--border);
       border-radius: 6px;
       font: inherit;
-      font-size: 0.95rem;
+      font-size: 0.94rem;
       color: var(--text);
       background: var(--surface);
     }
 
+    .field input[type="number"]:hover:not(:disabled),
+    .field input[type="file"]:hover:not(:disabled),
+    .field select:hover:not(:disabled) {
+      border-color: var(--border-strong);
+    }
+
     .field-hint {
       margin: 6px 0 0;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       color: var(--muted);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface-soft);
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .checkbox-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      accent-color: var(--blue);
+      flex-shrink: 0;
+    }
+
+    .threshold-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .range-summary {
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: var(--blue-soft);
+      border: 1px solid var(--blue-border);
+      font-size: 0.82rem;
+      color: var(--text);
+      margin-bottom: 12px;
+      font-variant-numeric: tabular-nums;
     }
 
     .actions {
       display: grid;
       grid-template-columns: 1fr auto;
       gap: 8px;
-      margin-top: 4px;
     }
 
     .btn {
@@ -187,17 +325,22 @@
       border-radius: 6px;
       border: 1px solid transparent;
       font: inherit;
-      font-size: 0.95rem;
+      font-size: 0.94rem;
       font-weight: 600;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
     }
 
     .btn-primary {
-      background: var(--accent);
+      background: var(--blue);
       color: #ffffff;
     }
 
     .btn-primary:hover:not(:disabled) {
-      background: var(--accent-hover);
+      background: var(--blue-hover);
+    }
+
+    .btn-primary:active:not(:disabled) {
+      background: #1e3a8a;
     }
 
     .btn-secondary {
@@ -207,56 +350,198 @@
     }
 
     .btn-secondary:hover:not(:disabled) {
-      background: #f3f4f6;
+      background: var(--blue-soft);
+      border-color: var(--blue-border);
+      color: var(--blue);
     }
 
-    .alert {
-      margin-top: 14px;
-      padding: 10px 12px;
+    .feedback {
+      margin-top: 10px;
+      padding: 9px 11px;
       border-radius: 6px;
-      border: 1px solid var(--error-border);
-      background: var(--error-bg);
-      color: var(--error-color);
-      font-size: 0.9rem;
-    }
-
-    .model-meta {
-      margin-top: 18px;
-      padding-top: 14px;
-      border-top: 1px solid var(--border);
       font-size: 0.86rem;
+      border: 1px solid transparent;
     }
 
-    .model-meta dl {
+    .feedback-error {
+      background: var(--error-bg);
+      border-color: var(--error-border);
+      color: var(--error-text);
+    }
+
+    .feedback-ok {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-text);
+    }
+
+    .monitor-area {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .metrics {
       display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 4px 10px;
-      margin: 0;
+      grid-template-columns: 1.35fr repeat(4, minmax(0, 1fr));
+      gap: 10px;
     }
 
-    .model-meta dt {
+    .metric {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      background: var(--surface);
+      min-width: 0;
+    }
+
+    .metric-label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+
+    .metric-value {
+      display: block;
+      font-size: 1.45rem;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: break-word;
+    }
+
+    .metric-body {
+      background: var(--body-bg);
+      border-color: var(--body-border);
+    }
+
+    .metric-body .metric-value {
+      color: var(--body-color);
+    }
+
+    .metric-head {
+      background: var(--head-bg);
+      border-color: var(--head-border);
+    }
+
+    .metric-head .metric-value {
+      color: var(--head-color);
+    }
+
+    .metric-status[data-status="Belum Aktif"] {
+      background: var(--idle-bg);
+      border-color: var(--idle-border);
+    }
+    .metric-status[data-status="Belum Aktif"] .metric-value {
+      color: var(--idle-text);
+    }
+
+    .metric-status[data-status="Sepi"] {
+      background: var(--sepi-bg);
+      border-color: var(--sepi-border);
+    }
+    .metric-status[data-status="Sepi"] .metric-value {
+      color: var(--sepi-text);
+    }
+
+    .metric-status[data-status="Sedang"] {
+      background: var(--sedang-bg);
+      border-color: var(--sedang-border);
+    }
+    .metric-status[data-status="Sedang"] .metric-value {
+      color: var(--sedang-text);
+    }
+
+    .metric-status[data-status="Ramai"] {
+      background: var(--ramai-bg);
+      border-color: var(--ramai-border);
+    }
+    .metric-status[data-status="Ramai"] .metric-value {
+      color: var(--ramai-text);
+    }
+
+    .viewer-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px 16px;
+      margin-bottom: 10px;
+    }
+
+    .viewer-header h2 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .status-text {
+      font-size: 0.88rem;
       color: var(--muted);
     }
 
-    .model-meta dd {
-      margin: 0;
-      font-weight: 600;
-      text-align: right;
+    .viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #0f172a;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .viewport img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .placeholder {
+      padding: 24px;
+      text-align: center;
+      color: #e2e8f0;
+      max-width: 440px;
+    }
+
+    .placeholder strong {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 1rem;
+      color: #ffffff;
+    }
+
+    .viewer-footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px 16px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--bg);
+      font-size: 0.86rem;
+      color: var(--muted);
     }
 
     .legend {
       display: flex;
       flex-wrap: wrap;
       gap: 14px;
-      margin-top: 14px;
-      font-size: 0.86rem;
-      color: var(--muted);
     }
 
     .legend-item {
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      color: var(--text);
     }
 
     .swatch {
@@ -274,181 +559,198 @@
       background: var(--head-color);
     }
 
-    .metrics {
+    .meta-bar {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 10px;
-      margin-bottom: 14px;
+      margin: 0;
+      font-variant-numeric: tabular-nums;
     }
 
-    .metric {
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 10px 12px;
-      background: var(--surface);
-    }
-
-    .metric-body {
-      background: var(--body-bg);
-      border-color: #a7f3d0;
-    }
-
-    .metric-head {
-      background: var(--head-bg);
-      border-color: #fed7aa;
-    }
-
-    .metric-label {
-      display: block;
-      font-size: 0.8rem;
+    .meta-item dt {
+      font-size: 0.76rem;
       color: var(--muted);
+      margin-bottom: 2px;
     }
 
-    .metric-value {
-      display: block;
-      font-size: 1.5rem;
-      font-weight: 700;
-      line-height: 1.25;
+    .meta-item dd {
+      margin: 0;
+      font-size: 0.9rem;
+      font-weight: 600;
       color: var(--text);
+      overflow-wrap: break-word;
     }
 
-    .metric-body .metric-value {
-      color: var(--body-color);
-    }
-
-    .metric-head .metric-value {
-      color: var(--head-color);
-    }
-
-    .viewer-header {
+    .site-footer {
+      margin-top: 24px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 0.84rem;
+      color: var(--muted);
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      align-items: center;
       gap: 8px;
-      margin-bottom: 10px;
-    }
-
-    .status-text {
-      font-size: 0.9rem;
-      color: var(--muted);
-    }
-
-    .viewport {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      background: #111827;
-      border-radius: 6px;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .viewport img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      display: block;
-    }
-
-    .placeholder {
-      padding: 24px;
-      text-align: center;
-      color: #e5e7eb;
-      max-width: 420px;
-    }
-
-    .placeholder strong {
-      display: block;
-      margin-bottom: 6px;
-      font-size: 1rem;
-      color: #ffffff;
     }
 
     .hidden {
       display: none;
     }
 
-    @media (max-width: 860px) {
+    @media (max-width: 960px) {
       .layout {
         grid-template-columns: 1fr;
       }
 
       .metrics {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .meta-bar {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 520px) {
+      .metrics {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .metric-status {
+        grid-column: 1 / -1;
+      }
+
+      .meta-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .actions {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
       }
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div>
-        <h1>Demo Deteksi Orang CCTV</h1>
-        <p class="subtitle">YOLOv8s + 1-to-1 Hungarian Matching ({{ model_info.system }})</p>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <h1>Konsol Deteksi Orang CCTV</h1>
+        <p class="subtitle">Pengujian kamera dan video dengan YOLOv8s + 1-to-1 Hungarian Matching</p>
       </div>
-      <p class="subtitle">Sumber: kamera lokal atau unggah video</p>
-    </header>
+      <nav class="top-nav" aria-label="Navigasi bagian">
+        <a href="#panel-kontrol">Pengaturan</a>
+        <a href="#panel-monitor">Monitor</a>
+      </nav>
+    </div>
+  </header>
 
-    <main class="layout">
-      <section class="panel" aria-labelledby="control-heading">
-        <h2 id="control-heading">Pilih Sumber Uji</h2>
-        <form id="source-form">
-          <fieldset class="mode-group">
-            <legend>Mode input</legend>
-            <div class="mode-options">
-              <label class="mode-option" for="mode-camera">
-                <input id="mode-camera" type="radio" name="mode" value="camera" checked>
-                Kamera
-              </label>
-              <label class="mode-option" for="mode-video">
-                <input id="mode-video" type="radio" name="mode" value="video">
-                Video
-              </label>
+  <main class="container">
+    <div class="layout">
+      <aside id="panel-kontrol" class="sidebar" aria-label="Panel kontrol dan pengaturan">
+        <section class="panel" aria-labelledby="source-heading">
+          <h2 id="source-heading" class="panel-title">1. Sumber Uji</h2>
+          <form id="source-form">
+            <fieldset class="mode-group">
+              <legend>Mode input</legend>
+              <div class="mode-options">
+                <label class="mode-option" for="mode-camera">
+                  <input id="mode-camera" type="radio" name="mode" value="camera" checked>
+                  Kamera
+                </label>
+                <label class="mode-option" for="mode-video">
+                  <input id="mode-video" type="radio" name="mode" value="video">
+                  Video
+                </label>
+              </div>
+            </fieldset>
+
+            <div id="camera-panel" class="field">
+              <label for="camera-index">Indeks kamera</label>
+              <input id="camera-index" name="camera_index" type="number" min="0" max="9" step="1" value="0">
+              <p class="field-hint">0 untuk webcam bawaan, 1 atau lebih untuk kamera USB tambahan.</p>
             </div>
-          </fieldset>
 
-          <div id="camera-panel" class="field">
-            <label for="camera-index">Indeks kamera</label>
-            <input id="camera-index" name="camera_index" type="number" min="0" max="9" step="1" value="0">
-            <p class="field-hint">Biasanya 0 untuk webcam bawaan, 1 untuk kamera USB tambahan.</p>
+            <div id="video-panel" class="field hidden">
+              <label for="video-file">File video (MP4, AVI, MOV, MKV, WEBM)</label>
+              <input id="video-file" name="video" type="file" accept=".mp4,.avi,.mov,.mkv,.webm,video/*">
+              <p class="field-hint">Video diputar berulang. Inferensi berjalan di worker latar agar tampilan tetap lancar.</p>
+            </div>
+
+            <div class="actions">
+              <button id="btn-start" class="btn btn-primary" type="submit">Mulai Deteksi</button>
+              <button id="btn-stop" class="btn btn-secondary" type="button" disabled>Hentikan</button>
+            </div>
+
+            <div id="error-box" class="feedback feedback-error hidden" role="alert"></div>
+          </form>
+        </section>
+
+        <section class="panel" aria-labelledby="model-heading">
+          <h2 id="model-heading" class="panel-title">2. Model & Tampilan Box</h2>
+          <div class="field">
+            <label for="model-select">Pilih model deteksi</label>
+            <select id="model-select" name="system">
+              {% for m in available_systems %}
+              <option value="{{ m.system }}" {% if m.system == initial_state.system %}selected{% endif %}>{{ m.label }}</option>
+              {% endfor %}
+            </select>
+            <p id="model-note" class="field-hint">{{ initial_state.model_info.note }}</p>
           </div>
 
-          <div id="video-panel" class="field hidden">
-            <label for="video-file">Pilih file video (MP4, AVI, MOV, MKV, WEBM)</label>
-            <input id="video-file" name="video" type="file" accept=".mp4,.avi,.mov,.mkv,.webm,video/*">
-            <p class="field-hint">Video diputar berulang. Pada CPU, frame dapat dilompati agar mendekati waktu nyata.</p>
+          <div class="field">
+            <label class="checkbox-row" for="toggle-boxes">
+              <input id="toggle-boxes" type="checkbox" {% if initial_state.show_boxes %}checked{% endif %}>
+              <span>Tampilkan kotak deteksi (bounding box)</span>
+            </label>
+            <p class="field-hint">Matikan untuk menghemat proses gambar kotak saat hanya butuh angka hitungan.</p>
           </div>
 
-          <div class="actions">
-            <button id="btn-start" class="btn btn-primary" type="submit">Mulai Deteksi</button>
-            <button id="btn-stop" class="btn btn-secondary" type="button" disabled>Hentikan</button>
+          <div id="model-feedback" class="feedback hidden" role="status" aria-live="polite"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="crowd-heading">
+          <h2 id="crowd-heading" class="panel-title">3. Batas Status Kepadatan</h2>
+          <form id="threshold-form">
+            <div class="threshold-grid">
+              <div class="field" style="margin-bottom: 0;">
+                <label for="max-sepi">Maks. Sepi</label>
+                <input id="max-sepi" name="max_sepi" type="number" min="0" max="9998" step="1" value="{{ initial_state.max_sepi }}">
+              </div>
+              <div class="field" style="margin-bottom: 0;">
+                <label for="max-sedang">Maks. Sedang</label>
+                <input id="max-sedang" name="max_sedang" type="number" min="1" max="9999" step="1" value="{{ initial_state.max_sedang }}">
+              </div>
+            </div>
+
+            <div id="range-summary" class="range-summary">
+              Sepi: 0-{{ initial_state.max_sepi }} | Sedang: {{ initial_state.max_sepi + 1 }}-{{ initial_state.max_sedang }} | Ramai: &ge; {{ initial_state.max_sedang + 1 }} orang
+            </div>
+
+            <div class="actions">
+              <button id="btn-save-threshold" class="btn btn-primary" type="submit">Simpan Batas</button>
+              <button id="btn-reset-threshold" class="btn btn-secondary" type="button">Reset</button>
+            </div>
+
+            <div id="threshold-feedback" class="feedback hidden" role="status" aria-live="polite"></div>
+          </form>
+        </section>
+      </aside>
+
+      <div id="panel-monitor" class="monitor-area">
+        <section class="metrics" aria-label="Ringkasan deteksi langsung" aria-live="polite">
+          <div id="metric-status-card" class="metric metric-status" data-status="{{ initial_state.crowd_status }}">
+            <span class="metric-label">Status Kepadatan</span>
+            <span id="metric-crowd" class="metric-value">{{ initial_state.crowd_status }}</span>
           </div>
-
-          <div id="error-box" class="alert hidden" role="alert"></div>
-        </form>
-
-        <div class="legend" aria-label="Keterangan warna kotak deteksi">
-          <span class="legend-item"><span class="swatch swatch-body" aria-hidden="true"></span>Tubuh (person)</span>
-          <span class="legend-item"><span class="swatch swatch-head" aria-hidden="true"></span>Hanya kepala (oklusi)</span>
-        </div>
-
-        <div class="model-meta">
-          <dl>
-            <dt>Model</dt><dd>{{ model_info.system }}</dd>
-            <dt>Ukuran input</dt><dd>{{ model_info.imgsz }} px</dd>
-            <dt>Ambang person / head</dt><dd>{{ model_info.conf_p }} / {{ model_info.conf_h }}</dd>
-            <dt>Epoch terbaik</dt><dd>{{ model_info.best_epoch }}</dd>
-            <dt>Status fit</dt><dd>{{ model_info.status_fit }}</dd>
-            <dt>MAE VALID / TEST</dt><dd>{{ "%.3f"|format(model_info.mae_valid) }} / {{ "%.3f"|format(model_info.mae_test) }}</dd>
-          </dl>
-        </div>
-      </section>
-
-      <section class="panel" aria-labelledby="viewer-heading">
-        <div class="metrics" aria-live="polite">
           <div class="metric">
             <span class="metric-label">Total Orang</span>
             <span id="metric-total" class="metric-value">0</span>
@@ -458,32 +760,80 @@
             <span id="metric-body" class="metric-value">0</span>
           </div>
           <div class="metric metric-head">
-            <span class="metric-label">Hanya Kepala (Oklusi)</span>
+            <span class="metric-label">Hanya Kepala</span>
             <span id="metric-head" class="metric-value">0</span>
           </div>
           <div class="metric">
-            <span class="metric-label">FPS</span>
+            <span class="metric-label">FPS Inferensi</span>
             <span id="metric-fps" class="metric-value">0.0</span>
           </div>
-        </div>
+        </section>
 
-        <div class="viewer-header">
-          <h2 id="viewer-heading" style="margin: 0;">Pratinjau Deteksi</h2>
-          <span id="status-text" class="status-text" aria-live="polite">Belum ada sumber aktif</span>
-        </div>
-
-        <div class="viewport">
-          <img id="video-stream" class="hidden" width="1280" height="720" alt="Hasil deteksi CCTV langsung">
-          <div id="placeholder" class="placeholder">
-            <strong id="placeholder-title">Belum ada kamera atau video aktif</strong>
-            <span id="placeholder-desc">Pilih indeks kamera atau unggah file video di panel kiri, lalu tekan Mulai Deteksi.</span>
+        <section class="panel" aria-labelledby="viewer-heading">
+          <div class="viewer-header">
+            <h2 id="viewer-heading">Pratinjau Deteksi</h2>
+            <span id="status-text" class="status-text" aria-live="polite">{{ initial_state.label }}</span>
           </div>
-        </div>
-      </section>
-    </main>
-  </div>
+
+          <div class="viewport">
+            <img id="video-stream" class="hidden" width="960" height="540" alt="Hasil deteksi orang CCTV langsung">
+            <div id="placeholder" class="placeholder">
+              <strong id="placeholder-title">Belum ada kamera atau video aktif</strong>
+              <span id="placeholder-desc">Pilih kamera atau unggah file video di panel Sumber Uji, lalu tekan Mulai Deteksi.</span>
+            </div>
+          </div>
+
+          <div class="viewer-footer">
+            <div class="legend" aria-label="Keterangan warna kotak deteksi">
+              <span class="legend-item"><span class="swatch swatch-body" aria-hidden="true"></span>Tubuh (person)</span>
+              <span class="legend-item"><span class="swatch swatch-head" aria-hidden="true"></span>Hanya kepala (oklusi)</span>
+            </div>
+            <span id="box-state-label">Kotak deteksi: aktif</span>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="meta-heading">
+          <h2 id="meta-heading" class="panel-title">Spesifikasi Model Aktif</h2>
+          <dl class="meta-bar">
+            <div class="meta-item">
+              <dt>Sistem</dt>
+              <dd id="meta-system">{{ initial_state.model_info.system }}</dd>
+            </div>
+            <div class="meta-item">
+              <dt>Ukuran input</dt>
+              <dd id="meta-imgsz">{{ initial_state.model_info.imgsz }} px</dd>
+            </div>
+            <div class="meta-item">
+              <dt id="meta-conf-label">{% if initial_state.model_info.conf_coco is not none %}Ambang p / h / coco{% else %}Ambang person / head{% endif %}</dt>
+              <dd id="meta-conf">{% if initial_state.model_info.conf_coco is not none %}{{ initial_state.model_info.conf_p }} / {{ initial_state.model_info.conf_h }} / {{ initial_state.model_info.conf_coco }}{% elif initial_state.model_info.conf_h is not none %}{{ initial_state.model_info.conf_p }} / {{ initial_state.model_info.conf_h }}{% else %}{{ initial_state.model_info.conf_p }}{% endif %}</dd>
+            </div>
+            <div class="meta-item">
+              <dt>Epoch terbaik</dt>
+              <dd id="meta-epoch">{{ initial_state.model_info.best_epoch if initial_state.model_info.best_epoch is not none else "Tanpa training" }}</dd>
+            </div>
+            <div class="meta-item">
+              <dt>Status fit</dt>
+              <dd id="meta-fit">{{ initial_state.model_info.status_fit if initial_state.model_info.status_fit else "Pretrained" }}</dd>
+            </div>
+            <div class="meta-item">
+              <dt>MAE VALID / TEST</dt>
+              <dd id="meta-mae">{{ "%.3f"|format(initial_state.model_info.mae_valid) }} / {{ "%.3f"|format(initial_state.model_info.mae_test) }}</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+    </div>
+
+    <footer class="site-footer">
+      <span>Data metrik berasal dari <code>models_final/config.json</code> (eksperimen v6).</span>
+      <span>Default batas kepadatan: Sepi 0-{{ default_max_sepi }}, Sedang {{ default_max_sepi + 1 }}-{{ default_max_sedang }}, Ramai &ge; {{ default_max_sedang + 1 }} orang.</span>
+    </footer>
+  </main>
 
   <script>
+    const DEFAULT_MAX_SEPI = {{ default_max_sepi }};
+    const DEFAULT_MAX_SEDANG = {{ default_max_sedang }};
+
     const form = document.getElementById("source-form");
     const modeCamera = document.getElementById("mode-camera");
     const modeVideo = document.getElementById("mode-video");
@@ -494,18 +844,43 @@
     const btnStart = document.getElementById("btn-start");
     const btnStop = document.getElementById("btn-stop");
     const errorBox = document.getElementById("error-box");
+
+    const modelSelect = document.getElementById("model-select");
+    const modelNote = document.getElementById("model-note");
+    const toggleBoxes = document.getElementById("toggle-boxes");
+    const modelFeedback = document.getElementById("model-feedback");
+    const boxStateLabel = document.getElementById("box-state-label");
+
+    const thresholdForm = document.getElementById("threshold-form");
+    const maxSepiInput = document.getElementById("max-sepi");
+    const maxSedangInput = document.getElementById("max-sedang");
+    const rangeSummary = document.getElementById("range-summary");
+    const btnResetThreshold = document.getElementById("btn-reset-threshold");
+    const thresholdFeedback = document.getElementById("threshold-feedback");
+
     const statusText = document.getElementById("status-text");
     const streamImg = document.getElementById("video-stream");
     const placeholder = document.getElementById("placeholder");
     const placeholderTitle = document.getElementById("placeholder-title");
     const placeholderDesc = document.getElementById("placeholder-desc");
+    const metricStatusCard = document.getElementById("metric-status-card");
+    const metricCrowd = document.getElementById("metric-crowd");
     const metricTotal = document.getElementById("metric-total");
     const metricBody = document.getElementById("metric-body");
     const metricHead = document.getElementById("metric-head");
     const metricFps = document.getElementById("metric-fps");
 
+    const metaSystem = document.getElementById("meta-system");
+    const metaImgsz = document.getElementById("meta-imgsz");
+    const metaConfLabel = document.getElementById("meta-conf-label");
+    const metaConf = document.getElementById("meta-conf");
+    const metaEpoch = document.getElementById("meta-epoch");
+    const metaFit = document.getElementById("meta-fit");
+    const metaMae = document.getElementById("meta-mae");
+
     let pollTimer = null;
     let isLoading = false;
+    let isRunning = false;
 
     function syncModeUI() {
       const isCamera = modeCamera.checked;
@@ -513,17 +888,69 @@
       videoPanel.classList.toggle("hidden", isCamera);
     }
 
-    function showError(msg) {
+    function showFeedback(el, msg, isError) {
       if (!msg) {
-        errorBox.textContent = "";
-        errorBox.classList.add("hidden");
+        el.textContent = "";
+        el.classList.add("hidden");
+        el.classList.remove("feedback-error", "feedback-ok");
         return;
       }
-      errorBox.textContent = msg;
-      errorBox.classList.remove("hidden");
+      el.textContent = msg;
+      el.classList.remove("hidden", "feedback-error", "feedback-ok");
+      el.classList.add(isError ? "feedback-error" : "feedback-ok");
+    }
+
+    function showError(msg) {
+      showFeedback(errorBox, msg, true);
+    }
+
+    function updateRangeSummary(sepiVal, sedangVal) {
+      const s = Number.parseInt(sepiVal, 10);
+      const d = Number.parseInt(sedangVal, 10);
+      if (Number.isNaN(s) || Number.isNaN(d) || s < 0 || d <= s || d > 9999) {
+        rangeSummary.textContent = "Isi angka valid dengan 0 <= Maks. Sepi < Maks. Sedang <= 9999.";
+        return;
+      }
+      rangeSummary.textContent = `Sepi: 0-${s} | Sedang: ${s + 1}-${d} | Ramai: >= ${d + 1} orang`;
+    }
+
+    function applyModelInfo(info) {
+      if (!info) return;
+      document.title = `Konsol Deteksi Orang CCTV - Sistem ${info.system}`;
+      modelNote.textContent = info.note || "";
+      metaSystem.textContent = info.system;
+      metaImgsz.textContent = `${info.imgsz} px`;
+      if (info.conf_coco !== null && info.conf_coco !== undefined) {
+        metaConfLabel.textContent = "Ambang p / h / coco";
+        metaConf.textContent = `${info.conf_p} / ${info.conf_h} / ${info.conf_coco}`;
+      } else if (info.conf_h !== null && info.conf_h !== undefined) {
+        metaConfLabel.textContent = "Ambang person / head";
+        metaConf.textContent = `${info.conf_p} / ${info.conf_h}`;
+      } else {
+        metaConfLabel.textContent = "Ambang person";
+        metaConf.textContent = `${info.conf_p}`;
+      }
+      metaEpoch.textContent = info.best_epoch !== null && info.best_epoch !== undefined ? String(info.best_epoch) : "Tanpa training";
+      metaFit.textContent = info.status_fit || "Pretrained";
+      metaMae.textContent = `${Number(info.mae_valid).toFixed(3)} / ${Number(info.mae_test).toFixed(3)}`;
+    }
+
+    function applyMetrics(data) {
+      const statusVal = data.crowd_status || "Belum Aktif";
+      metricCrowd.textContent = statusVal;
+      metricStatusCard.setAttribute("data-status", statusVal);
+      metricTotal.textContent = String(data.total ?? 0);
+      metricBody.textContent = String(data.body ?? 0);
+      metricHead.textContent = String(data.head_only ?? 0);
+      metricFps.textContent = Number(data.fps ?? 0).toFixed(1);
+      boxStateLabel.textContent = data.show_boxes ? "Kotak deteksi: aktif" : "Kotak deteksi: disembunyikan";
+      if (data.model_info) {
+        applyModelInfo(data.model_info);
+      }
     }
 
     function setIdle(title, desc, labelText) {
+      isRunning = false;
       streamImg.removeAttribute("src");
       streamImg.classList.add("hidden");
       placeholder.classList.remove("hidden");
@@ -532,6 +959,8 @@
       statusText.textContent = labelText;
       btnStop.disabled = true;
       btnStart.disabled = false;
+      metricCrowd.textContent = "Belum Aktif";
+      metricStatusCard.setAttribute("data-status", "Belum Aktif");
       metricTotal.textContent = "0";
       metricBody.textContent = "0";
       metricHead.textContent = "0";
@@ -548,7 +977,7 @@
       streamImg.classList.add("hidden");
       placeholder.classList.remove("hidden");
       placeholderTitle.textContent = "Membuka sumber dan memuat model...";
-      placeholderDesc.textContent = "Proses frame pertama dapat memakan beberapa detik saat model dimuat.";
+      placeholderDesc.textContent = "Frame pertama dapat memakan beberapa detik saat bobot model dimuat.";
     }
 
     function stopPolling() {
@@ -558,37 +987,109 @@
       }
     }
 
+    async function pollStatus() {
+      if (isLoading || document.hidden) return;
+      try {
+        const res = await fetch("/status", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        applyMetrics(data);
+        statusText.textContent = data.label || "";
+        if (data.error) {
+          showError(data.error);
+        }
+        if (!data.running) {
+          setIdle(
+            "Stream berhenti",
+            data.error || "Pilih sumber baru lalu tekan Mulai Deteksi.",
+            data.label || "Dihentikan"
+          );
+        }
+      } catch (_err) {
+        showError("Koneksi ke server lokal terputus.");
+      }
+    }
+
     function startPolling() {
       stopPolling();
-      pollTimer = setInterval(async () => {
-        if (isLoading) return;
-        try {
-          const res = await fetch("/status", { cache: "no-store" });
-          if (!res.ok) return;
-          const data = await res.json();
-          metricTotal.textContent = String(data.total ?? 0);
-          metricBody.textContent = String(data.body ?? 0);
-          metricHead.textContent = String(data.head_only ?? 0);
-          metricFps.textContent = Number(data.fps ?? 0).toFixed(1);
-          statusText.textContent = data.label || "";
-          if (data.error) {
-            showError(data.error);
-          }
-          if (!data.running) {
-            setIdle(
-              "Stream berhenti",
-              data.error || "Pilih sumber baru lalu tekan Mulai Deteksi.",
-              data.label || "Dihentikan"
-            );
-          }
-        } catch (_err) {
-          showError("Koneksi ke server lokal terputus.");
+      pollTimer = setInterval(pollStatus, 800);
+    }
+
+    async function sendSettings(payload, feedbackEl, okMsg) {
+      try {
+        const res = await fetch("/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showFeedback(feedbackEl, data.error || "Gagal menyimpan pengaturan.", true);
+          return null;
         }
-      }, 600);
+        applyMetrics(data.state);
+        showFeedback(feedbackEl, okMsg, false);
+        return data.state;
+      } catch (_err) {
+        showFeedback(feedbackEl, "Tidak dapat terhubung ke server lokal.", true);
+        return null;
+      }
     }
 
     modeCamera.addEventListener("change", syncModeUI);
     modeVideo.addEventListener("change", syncModeUI);
+
+    modelSelect.addEventListener("change", async () => {
+      const selected = modelSelect.value;
+      const st = await sendSettings(
+        { system: selected },
+        modelFeedback,
+        `Model aktif diganti ke ${selected}.`
+      );
+      if (!st) {
+        modelSelect.value = metaSystem.textContent.trim();
+      }
+    });
+
+    toggleBoxes.addEventListener("change", async () => {
+      const checked = toggleBoxes.checked;
+      const st = await sendSettings(
+        { show_boxes: checked },
+        modelFeedback,
+        checked ? "Kotak deteksi ditampilkan." : "Kotak deteksi disembunyikan."
+      );
+      if (!st) {
+        toggleBoxes.checked = !checked;
+      }
+    });
+
+    maxSepiInput.addEventListener("input", () => updateRangeSummary(maxSepiInput.value, maxSedangInput.value));
+    maxSedangInput.addEventListener("input", () => updateRangeSummary(maxSepiInput.value, maxSedangInput.value));
+
+    thresholdForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const st = await sendSettings(
+        { max_sepi: maxSepiInput.value, max_sedang: maxSedangInput.value },
+        thresholdFeedback,
+        "Batas kepadatan berhasil disimpan."
+      );
+      if (st) {
+        updateRangeSummary(st.max_sepi, st.max_sedang);
+      }
+    });
+
+    btnResetThreshold.addEventListener("click", async () => {
+      maxSepiInput.value = String(DEFAULT_MAX_SEPI);
+      maxSedangInput.value = String(DEFAULT_MAX_SEDANG);
+      const st = await sendSettings(
+        { max_sepi: DEFAULT_MAX_SEPI, max_sedang: DEFAULT_MAX_SEDANG },
+        thresholdFeedback,
+        `Batas dikembalikan ke default (${DEFAULT_MAX_SEPI} / ${DEFAULT_MAX_SEDANG}).`
+      );
+      if (st) {
+        updateRangeSummary(st.max_sepi, st.max_sedang);
+      }
+    });
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -619,10 +1120,14 @@
           return;
         }
 
+        isRunning = true;
         showError("");
         btnStart.disabled = false;
         btnStop.disabled = false;
         statusText.textContent = data.label;
+        if (data.state) {
+          applyMetrics(data.state);
+        }
         placeholder.classList.add("hidden");
         streamImg.classList.remove("hidden");
         streamImg.src = `/stream?gen=${encodeURIComponent(data.gen)}&t=${Date.now()}`;
@@ -645,18 +1150,25 @@
       showError("");
       setIdle(
         "Stream dihentikan",
-        "Pilih indeks kamera atau unggah file video, lalu tekan Mulai Deteksi.",
+        "Pilih kamera atau unggah file video, lalu tekan Mulai Deteksi.",
         "Dihentikan"
       );
     });
 
     streamImg.addEventListener("error", () => {
-      if (!isLoading && !streamImg.classList.contains("hidden")) {
+      if (!isLoading && isRunning && !streamImg.classList.contains("hidden")) {
         showError("Stream terputus atau gagal memuat frame.");
       }
     });
 
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && isRunning) {
+        pollStatus();
+      }
+    });
+
     syncModeUI();
+    updateRangeSummary(maxSepiInput.value, maxSedangInput.value);
   </script>
 </body>
 </html>
