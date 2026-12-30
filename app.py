@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import gc
 import json
+import statistics
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 import cv2
@@ -22,14 +24,20 @@ if str(MODELS_DIR) not in sys.path:
 
 from cctv_counter import CCTVCounter, draw  # noqa: E402
 
-ALLOWED_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
+VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+ALLOWED_EXTENSIONS = VIDEO_EXTENSIONS | IMAGE_EXTENSIONS
+
+MAX_INFER_WIDTH = 1920
 MAX_STREAM_WIDTH = 960
 JPEG_QUALITY = 75
-MAX_STREAM_FPS = 20.0
-MIN_INFER_INTERVAL = 1.0 / 15.0
+MAX_STREAM_FPS = 24.0
 
 DEFAULT_MAX_SEPI = 12
 DEFAULT_MAX_SEDANG = 20
+STATUS_MEDIAN_WINDOW = 5
+HISTORY_MAX_POINTS = 60
+HISTORY_MIN_INTERVAL = 0.5
 
 MODEL_DESCRIPTIONS = {
     "D": ("D: Hybrid COCO + C_reg", "Fusi 2 model (akurasi TEST tertinggi, beban ~2x model tunggal)"),
@@ -72,7 +80,7 @@ if not AVAILABLE_SYSTEMS:
 DEFAULT_SYSTEM = "D" if "D" in AVAILABLE_SYSTEMS else next(iter(AVAILABLE_SYSTEMS))
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 512 * 1024 * 1024  # 512 MB batas unggah video
+app.config["MAX_CONTENT_LENGTH"] = 512 * 1024 * 1024  # 512 MB batas unggah media
 
 infer_lock = threading.Lock()
 _counter: CCTVCounter | None = None
@@ -81,6 +89,10 @@ _counter_system: str | None = None
 state_lock = threading.Lock()
 stream_stopped_evt = threading.Event()
 stream_stopped_evt.set()
+settings_changed_evt = threading.Event()
+recent_totals: deque[int] = deque(maxlen=STATUS_MEDIAN_WINDOW)
+count_history: deque[dict] = deque(maxlen=HISTORY_MAX_POINTS)
+_last_history_ts = 0.0
 
 state: dict = {
     "gen": 0,
@@ -133,6 +145,7 @@ def _public_state() -> dict:
     with state_lock:
         snap = {k: v for k, v in state.items() if k != "target"}
         snap["model_info"] = AVAILABLE_SYSTEMS[state["system"]]
+        snap["history"] = list(count_history)
         return snap
 
 
@@ -147,25 +160,33 @@ def open_capture(source_type: str, target: int | str) -> cv2.VideoCapture:
         else:
             cap = cv2.VideoCapture(idx)
         cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
         return cap
     return cv2.VideoCapture(str(target))
 
 
 def stop_current_stream() -> None:
+    global _last_history_ts
     with state_lock:
         state["gen"] += 1
         state["running"] = False
+        recent_totals.clear()
+        count_history.clear()
+        _last_history_ts = 0.0
+    settings_changed_evt.set()
     # Tunggu generator lama melepas kamera di thread-nya sendiri (aman untuk DirectShow).
     stream_stopped_evt.wait(timeout=2.0)
 
 
 def _clear_old_uploads(keep: Path | None = None) -> None:
-    for p in UPLOAD_DIR.glob("active_video.*"):
-        if keep is None or p.resolve() != keep.resolve():
-            try:
-                p.unlink()
-            except OSError:
-                pass
+    for pattern in ("active_video.*", "active_media.*"):
+        for p in UPLOAD_DIR.glob(pattern):
+            if keep is None or p.resolve() != keep.resolve():
+                try:
+                    p.unlink()
+                except OSError:
+                    pass
 
 
 def _parse_bool(val) -> bool | None:
@@ -184,58 +205,69 @@ def _parse_int(val, name: str) -> int:
     if isinstance(val, bool):
         raise ValueError(f"{name} harus berupa bilangan bulat.")
     try:
-        parsed = int(str(val).strip())
+        return int(str(val).strip())
     except (TypeError, ValueError) as exc:
         raise ValueError(f"{name} harus berupa bilangan bulat.") from exc
-    return parsed
 
 
-def _resize_for_stream(frame):
+def _cap_width(frame, max_width: int):
     h, w = frame.shape[:2]
-    if w <= MAX_STREAM_WIDTH:
+    if w <= max_width:
         return frame, 1.0, 1.0, False
-    scale = MAX_STREAM_WIDTH / float(w)
-    new_w = MAX_STREAM_WIDTH
+    scale = max_width / float(w)
+    new_w = max_width
     new_h = max(1, int(round(h * scale)))
-    resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
-    return resized, new_w / float(w), new_h / float(h), True
+    return cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA), new_w / float(w), new_h / float(h), True
+
+
+def _draw_status_banner(vis, text: str):
+    h, w = vis.shape[:2]
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    font_scale = max(0.50, min(0.85, (w / 960.0) * 0.72))
+    font_thick = 2 if font_scale >= 0.65 else 1
+    (tw, th), baseline = cv2.getTextSize(text, font, font_scale, font_thick)
+    cv2.rectangle(vis, (8, 8), (min(w - 8, 8 + tw + 16), min(h - 8, 8 + th + baseline + 12)), (15, 23, 42), -1)
+    cv2.putText(vis, text, (16, 14 + th), font, font_scale, (255, 255, 255), font_thick, cv2.LINE_AA)
+    return vis
 
 
 def _render_frame(frame, det: dict | None, show_boxes: bool, system_key: str):
-    vis, sx, sy, copied = _resize_for_stream(frame)
-    if not show_boxes or det is None:
+    vis, sx, sy, copied = _cap_width(frame, MAX_STREAM_WIDTH)
+    if not show_boxes:
         return vis
-    if not copied:
-        vis = vis.copy()
+    if det is None:
+        return _draw_status_banner(vis if copied else vis.copy(), f"Memuat model {system_key}...")
     if sx == 1.0 and sy == 1.0:
-        return draw(vis, det, system_key)
+        return draw(vis, det, system_key, show_text=False)
 
     scaled_det = {
         "total": det["total"],
         "body_boxes": [(x1 * sx, y1 * sy, x2 * sx, y2 * sy) for x1, y1, x2, y2 in det["body_boxes"]],
         "occluded_heads": [(x1 * sx, y1 * sy, x2 * sx, y2 * sy) for x1, y1, x2, y2 in det["occluded_heads"]],
     }
-    for boxes, color, thick in (
-        (scaled_det["body_boxes"], (40, 200, 80), 2),
-        (scaled_det["occluded_heads"], (0, 140, 255), 2),
-    ):
-        for x1, y1, x2, y2 in boxes:
-            cv2.rectangle(vis, (int(x1), int(y1)), (int(x2), int(y2)), color, thick)
-    text = f"{system_key} total={scaled_det['total']} (head-only={len(scaled_det['occluded_heads'])})"
-    cv2.putText(vis, text, (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.72, (0, 0, 0), 5, cv2.LINE_AA)
-    cv2.putText(vis, text, (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.72, (255, 255, 255), 2, cv2.LINE_AA)
-    return vis
+    return draw(vis, scaled_det, system_key, show_text=False)
 
 
-def _update_metrics(req_gen: int, det: dict, fps_value: float) -> None:
+def _update_metrics(req_gen: int, sys_key: str, det: dict, fps_value: float) -> None:
+    global _last_history_ts
+    now = time.perf_counter()
     with state_lock:
-        if state["gen"] == req_gen and state["running"]:
+        if state["gen"] == req_gen and state["running"] and state["system"] == sys_key:
             total = int(det["total"])
+            body = len(det["body_boxes"])
+            head_only = len(det["occluded_heads"])
+            recent_totals.append(total)
+            stable_total = int(round(statistics.median(recent_totals)))
             state["total"] = total
-            state["body"] = len(det["body_boxes"])
-            state["head_only"] = len(det["occluded_heads"])
-            state["crowd_status"] = classify_crowd(total, state["max_sepi"], state["max_sedang"])
+            state["body"] = body
+            state["head_only"] = head_only
+            state["crowd_status"] = classify_crowd(stable_total, state["max_sepi"], state["max_sedang"])
             state["fps"] = round(fps_value, 1)
+            if not count_history or (now - _last_history_ts) >= HISTORY_MIN_INTERVAL:
+                count_history.append(
+                    {"t": time.strftime("%H:%M:%S"), "total": total, "body": body, "head_only": head_only}
+                )
+                _last_history_ts = now
 
 
 @app.get("/")
@@ -261,7 +293,8 @@ def update_settings():
         data = request.form.to_dict()
 
     with state_lock:
-        new_system = state["system"]
+        old_system = state["system"]
+        new_system = old_system
         new_show_boxes = state["show_boxes"]
         new_max_sepi = state["max_sepi"]
         new_max_sedang = state["max_sedang"]
@@ -296,16 +329,27 @@ def update_settings():
                 }
             ), 400
 
+    global _last_history_ts
     with state_lock:
+        system_changed = new_system != old_system
         state["system"] = new_system
         state["show_boxes"] = new_show_boxes
         state["max_sepi"] = new_max_sepi
         state["max_sedang"] = new_max_sedang
+        if system_changed:
+            recent_totals.clear()
+            count_history.clear()
+            _last_history_ts = 0.0
+            if state["running"]:
+                state["fps"] = 0.0
         if state["running"]:
-            state["crowd_status"] = classify_crowd(state["total"], new_max_sepi, new_max_sedang)
+            ref_total = int(round(statistics.median(recent_totals))) if recent_totals else state["total"]
+            state["crowd_status"] = classify_crowd(ref_total, new_max_sepi, new_max_sedang)
         else:
             state["crowd_status"] = "Belum Aktif"
         is_running = state["running"]
+
+    settings_changed_evt.set()
 
     # Lepas cache model lama segera bila idle agar RAM/VRAM kembali bersih.
     if not is_running and _counter_system is not None and _counter_system != new_system:
@@ -319,7 +363,7 @@ def update_settings():
 @app.post("/start")
 def start():
     mode = (request.form.get("mode") or "").strip().lower()
-    if mode not in {"camera", "video"}:
+    if mode not in {"camera", "video", "image"}:
         return jsonify({"ok": False, "error": "Pilih mode 'camera' atau 'video'."}), 400
 
     stop_current_stream()
@@ -352,45 +396,69 @@ def start():
 
         source_type, target, label = "camera", idx, f"Kamera {idx}"
     else:
-        upload = request.files.get("video")
+        upload = request.files.get("video") or request.files.get("file")
         if upload is None or not upload.filename:
-            return jsonify({"ok": False, "error": "Silakan pilih file video terlebih dahulu."}), 400
+            return jsonify({"ok": False, "error": "Silakan pilih file video atau foto terlebih dahulu."}), 400
         orig_name = Path(upload.filename).name
         ext = Path(orig_name).suffix.lower()
         if ext not in ALLOWED_EXTENSIONS:
             allowed = ", ".join(sorted(ALLOWED_EXTENSIONS))
-            return jsonify({"ok": False, "error": f"Format video tidak didukung. Gunakan: {allowed}."}), 400
+            return jsonify({"ok": False, "error": f"Format file tidak didukung. Gunakan: {allowed}."}), 400
 
-        save_path = UPLOAD_DIR / f"active_video{ext}"
+        save_path = UPLOAD_DIR / f"active_media{ext}"
         _clear_old_uploads(keep=save_path)
         upload.save(save_path)
 
-        cap = open_capture("video", save_path)
-        ok = cap.isOpened() and cap.read()[0]
-        cap.release()
-        if not ok:
-            try:
-                save_path.unlink()
-            except OSError:
-                pass
-            msg = "File video tidak valid atau gagal didekode OpenCV."
-            with state_lock:
-                state.update(
-                    {
-                        "source_type": None,
-                        "target": None,
-                        "label": "Video gagal dibuka",
-                        "crowd_status": "Belum Aktif",
-                        "error": msg,
-                    }
-                )
-            return jsonify({"ok": False, "error": msg}), 400
+        if ext in IMAGE_EXTENSIONS:
+            img = cv2.imread(str(save_path))
+            if img is None:
+                try:
+                    save_path.unlink()
+                except OSError:
+                    pass
+                msg = "File foto tidak valid atau gagal dibaca OpenCV."
+                with state_lock:
+                    state.update(
+                        {
+                            "source_type": None,
+                            "target": None,
+                            "label": "Foto gagal dibuka",
+                            "crowd_status": "Belum Aktif",
+                            "error": msg,
+                        }
+                    )
+                return jsonify({"ok": False, "error": msg}), 400
+            source_type, target, label = "image", str(save_path), f"Foto: {orig_name}"
+        else:
+            cap = open_capture("video", save_path)
+            ok = cap.isOpened() and cap.read()[0]
+            cap.release()
+            if not ok:
+                try:
+                    save_path.unlink()
+                except OSError:
+                    pass
+                msg = "File video tidak valid atau gagal didekode OpenCV."
+                with state_lock:
+                    state.update(
+                        {
+                            "source_type": None,
+                            "target": None,
+                            "label": "Video gagal dibuka",
+                            "crowd_status": "Belum Aktif",
+                            "error": msg,
+                        }
+                    )
+                return jsonify({"ok": False, "error": msg}), 400
+            source_type, target, label = "video", str(save_path), f"Video: {orig_name}"
 
-        source_type, target, label = "video", str(save_path), f"Video: {orig_name}"
-
+    global _last_history_ts
     with state_lock:
         state["gen"] += 1
         gen = state["gen"]
+        recent_totals.clear()
+        count_history.clear()
+        _last_history_ts = 0.0
         state.update(
             {
                 "running": True,
@@ -427,20 +495,93 @@ def stop():
     return jsonify({"ok": True, "state": _public_state()})
 
 
+def _generate_image_stream(req_gen: int, target: str):
+    stream_stopped_evt.clear()
+    try:
+        frame = cv2.imread(str(target))
+        if frame is None:
+            with state_lock:
+                if state["gen"] == req_gen:
+                    state["running"] = False
+                    state["crowd_status"] = "Belum Aktif"
+                    state["error"] = "Gagal membaca file foto."
+            return
+        frame = _cap_width(frame, MAX_INFER_WIDTH)[0]
+
+        last_inferred_sys: str | None = None
+        last_sent_key: tuple[str, bool] | None = None
+        last_sent_at = 0.0
+        cached_jpeg: bytes | None = None
+        det: dict | None = None
+
+        while True:
+            with state_lock:
+                if not state["running"] or state["gen"] != req_gen:
+                    break
+                cur_system = state["system"]
+                cur_show_boxes = state["show_boxes"]
+
+            if cur_system != last_inferred_sys:
+                t0 = time.perf_counter()
+                try:
+                    with infer_lock, torch.inference_mode():
+                        det = get_counter(cur_system)(frame)
+                except Exception as exc:
+                    with state_lock:
+                        if state["gen"] == req_gen:
+                            state["error"] = f"Gagal menjalankan model {cur_system}: {exc}"
+                    last_inferred_sys = cur_system
+                    det = None
+                else:
+                    dt = max(time.perf_counter() - t0, 1e-6)
+                    last_inferred_sys = cur_system
+                    _update_metrics(req_gen, cur_system, det, 1.0 / dt)
+
+            cur_key = (cur_system, cur_show_boxes)
+            now = time.perf_counter()
+            if cur_key != last_sent_key or cached_jpeg is None:
+                vis = _render_frame(frame, det, cur_show_boxes, cur_system)
+                encoded_ok, buf = cv2.imencode(".jpg", vis, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
+                if encoded_ok:
+                    cached_jpeg = buf.tobytes()
+                    last_sent_key = cur_key
+                    last_sent_at = now
+                    yield (
+                        b"--frame\r\n"
+                        b"Content-Type: image/jpeg\r\n\r\n" + cached_jpeg + b"\r\n"
+                    )
+            elif now - last_sent_at >= 1.0:
+                last_sent_at = now
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n\r\n" + cached_jpeg + b"\r\n"
+                )
+
+            settings_changed_evt.wait(timeout=0.5)
+            settings_changed_evt.clear()
+    finally:
+        stream_stopped_evt.set()
+
+
 def _generate_frames(req_gen: int, source_type: str, target: int | str):
+    if source_type == "image":
+        yield from _generate_image_stream(req_gen, str(target))
+        return
+
     stream_stopped_evt.clear()
     cap = open_capture(source_type, target)
 
     # shortcut: single-slot latest-frame worker agar RAM stabil dan video tidak macet di CPU;
     # ganti ke antrean terurut bila setiap frame wajib tercatat.
     worker_lock = threading.Lock()
-    slot: dict = {"frame": None, "det": None}
+    slot: dict = {"frame": None, "det": None, "det_system": None}
     frame_ready = threading.Event()
     worker_stop = threading.Event()
     worker_thread: threading.Thread | None = None
 
     def _infer_worker() -> None:
         ema_fps = 0.0
+        ema_system: str | None = None
         while not worker_stop.is_set():
             if not frame_ready.wait(timeout=0.2):
                 continue
@@ -470,15 +611,15 @@ def _generate_frames(req_gen: int, source_type: str, target: int | str):
 
             dt = max(time.perf_counter() - t0, 1e-6)
             inst_fps = 1.0 / dt
-            ema_fps = inst_fps if ema_fps == 0.0 else (0.75 * ema_fps + 0.25 * inst_fps)
+            if ema_system != sys_key or ema_fps == 0.0:
+                ema_fps = inst_fps
+                ema_system = sys_key
+            else:
+                ema_fps = 0.75 * ema_fps + 0.25 * inst_fps
             with worker_lock:
                 slot["det"] = det
-            _update_metrics(req_gen, det, ema_fps)
-
-            # Batasi laju inferensi maksimum pada GPU cepat agar konsumsi daya terkendali.
-            sleep_s = MIN_INFER_INTERVAL - dt
-            if sleep_s > 0:
-                worker_stop.wait(timeout=sleep_s)
+                slot["det_system"] = sys_key
+            _update_metrics(req_gen, sys_key, det, ema_fps)
 
     try:
         if not cap.isOpened():
@@ -488,6 +629,11 @@ def _generate_frames(req_gen: int, source_type: str, target: int | str):
                     state["crowd_status"] = "Belum Aktif"
                     state["error"] = "Gagal membuka sumber video/kamera."
             return
+
+        if source_type == "camera":
+            for _ in range(3):
+                if not cap.grab():
+                    break
 
         vid_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
         if not 1.0 <= vid_fps <= 120.0:
@@ -540,6 +686,7 @@ def _generate_frames(req_gen: int, source_type: str, target: int | str):
                             state["error"] = "Koneksi kamera terputus."
                     break
             frame_idx += 1
+            frame = _cap_width(frame, MAX_INFER_WIDTH)[0]
 
             if first_frame:
                 first_frame = False
@@ -549,13 +696,14 @@ def _generate_frames(req_gen: int, source_type: str, target: int | str):
                 dt = max(time.perf_counter() - t0, 1e-6)
                 with worker_lock:
                     slot["det"] = det
-                _update_metrics(req_gen, det, 1.0 / dt)
+                    slot["det_system"] = cur_system
+                _update_metrics(req_gen, cur_system, det, 1.0 / dt)
                 worker_thread = threading.Thread(target=_infer_worker, daemon=True)
                 worker_thread.start()
             else:
                 with worker_lock:
                     slot["frame"] = frame
-                    det = slot["det"]
+                    det = slot["det"] if slot["det_system"] == cur_system else None
                 frame_ready.set()
 
             vis = _render_frame(frame, det, cur_show_boxes, cur_system)

@@ -505,9 +505,19 @@
     }
 
     .placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
       padding: 24px;
       text-align: center;
       color: #e2e8f0;
+    }
+
+    .placeholder strong,
+    .placeholder span {
       max-width: 440px;
     }
 
@@ -559,6 +569,60 @@
       background: var(--head-color);
     }
 
+    .swatch-total {
+      background: var(--blue);
+    }
+
+    .chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px 16px;
+      margin-bottom: 10px;
+    }
+
+    .chart-header h2 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .chart-stats {
+      font-size: 0.86rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .chart-box {
+      position: relative;
+      width: 100%;
+      height: 220px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface-soft);
+      overflow: hidden;
+    }
+
+    .chart-box canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .chart-empty {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      text-align: center;
+      font-size: 0.9rem;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
     .meta-bar {
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -594,7 +658,7 @@
     }
 
     .hidden {
-      display: none;
+      display: none !important;
     }
 
     @media (max-width: 960px) {
@@ -668,7 +732,7 @@
                 </label>
                 <label class="mode-option" for="mode-video">
                   <input id="mode-video" type="radio" name="mode" value="video">
-                  Video
+                  Video / Foto
                 </label>
               </div>
             </fieldset>
@@ -680,9 +744,9 @@
             </div>
 
             <div id="video-panel" class="field hidden">
-              <label for="video-file">File video (MP4, AVI, MOV, MKV, WEBM)</label>
-              <input id="video-file" name="video" type="file" accept=".mp4,.avi,.mov,.mkv,.webm,video/*">
-              <p class="field-hint">Video diputar berulang. Inferensi berjalan di worker latar agar tampilan tetap lancar.</p>
+              <label for="video-file">File video atau foto CCTV (MP4, AVI, MOV, MKV, WEBM, JPG, PNG, WEBP)</label>
+              <input id="video-file" name="video" type="file" accept=".mp4,.avi,.mov,.mkv,.webm,.jpg,.jpeg,.png,.webp,.bmp,video/*,image/*">
+              <p class="field-hint">Video diputar berulang. Foto diproses sekali dan otomatis dihitung ulang saat Anda mengganti model.</p>
             </div>
 
             <div class="actions">
@@ -779,7 +843,7 @@
             <img id="video-stream" class="hidden" width="960" height="540" alt="Hasil deteksi orang CCTV langsung">
             <div id="placeholder" class="placeholder">
               <strong id="placeholder-title">Belum ada kamera atau video aktif</strong>
-              <span id="placeholder-desc">Pilih kamera atau unggah file video di panel Sumber Uji, lalu tekan Mulai Deteksi.</span>
+              <span id="placeholder-desc">Pilih kamera atau unggah file video atau foto di panel Sumber Uji, lalu tekan Mulai Deteksi.</span>
             </div>
           </div>
 
@@ -789,6 +853,24 @@
               <span class="legend-item"><span class="swatch swatch-head" aria-hidden="true"></span>Hanya kepala (oklusi)</span>
             </div>
             <span id="box-state-label">Kotak deteksi: aktif</span>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="chart-heading">
+          <div class="chart-header">
+            <h2 id="chart-heading">Grafik Live Jumlah Orang</h2>
+            <span id="chart-stats" class="chart-stats" aria-live="polite">Belum ada data</span>
+          </div>
+          <div class="chart-box">
+            <canvas id="crowd-chart" width="800" height="220" role="img" aria-label="Grafik live jumlah orang terdeteksi dari waktu ke waktu"></canvas>
+            <div id="chart-empty" class="chart-empty">Grafik akan tampil otomatis setelah deteksi dimulai.</div>
+          </div>
+          <div class="viewer-footer">
+            <div class="legend" aria-label="Keterangan garis grafik">
+              <span class="legend-item"><span class="swatch swatch-total" aria-hidden="true"></span>Total orang</span>
+              <span class="legend-item"><span class="swatch swatch-head" aria-hidden="true"></span>Hanya kepala</span>
+            </div>
+            <span>Garis putus horizontal: batas Sepi &amp; Sedang</span>
           </div>
         </section>
 
@@ -869,6 +951,9 @@
     const metricBody = document.getElementById("metric-body");
     const metricHead = document.getElementById("metric-head");
     const metricFps = document.getElementById("metric-fps");
+    const chartCanvas = document.getElementById("crowd-chart");
+    const chartEmpty = document.getElementById("chart-empty");
+    const chartStats = document.getElementById("chart-stats");
 
     const metaSystem = document.getElementById("meta-system");
     const metaImgsz = document.getElementById("meta-imgsz");
@@ -881,6 +966,148 @@
     let pollTimer = null;
     let isLoading = false;
     let isRunning = false;
+    let latestHistory = [];
+    let currentMaxSepi = DEFAULT_MAX_SEPI;
+    let currentMaxSedang = DEFAULT_MAX_SEDANG;
+
+    function drawLiveChart(history, maxSepi, maxSedang) {
+      latestHistory = Array.isArray(history) ? history : [];
+      if (typeof maxSepi === "number") currentMaxSepi = maxSepi;
+      if (typeof maxSedang === "number") currentMaxSedang = maxSedang;
+
+      const ctx = chartCanvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const cssW = Math.max(240, Math.floor(chartCanvas.clientWidth || 800));
+      const cssH = Math.max(160, Math.floor(chartCanvas.clientHeight || 220));
+      if (chartCanvas.width !== Math.floor(cssW * dpr) || chartCanvas.height !== Math.floor(cssH * dpr)) {
+        chartCanvas.width = Math.floor(cssW * dpr);
+        chartCanvas.height = Math.floor(cssH * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cssW, cssH);
+
+      if (!latestHistory.length) {
+        chartEmpty.classList.remove("hidden");
+        chartStats.textContent = "Belum ada data";
+        return;
+      }
+      chartEmpty.classList.add("hidden");
+
+      const totals = latestHistory.map((p) => Number(p.total || 0));
+      const heads = latestHistory.map((p) => Number(p.head_only || 0));
+      const peak = Math.max(...totals);
+      const avg = totals.reduce((a, b) => a + b, 0) / totals.length;
+      chartStats.textContent = `Sampel: ${latestHistory.length} | Puncak: ${peak} | Rata-rata: ${avg.toFixed(1)} orang`;
+
+      const padL = 40;
+      const padR = 14;
+      const padT = 14;
+      const padB = 26;
+      const plotW = Math.max(40, cssW - padL - padR);
+      const plotH = Math.max(40, cssH - padT - padB);
+
+      const rawMax = Math.max(peak, currentMaxSedang + 2, 5);
+      const yStep = rawMax <= 10 ? 2 : rawMax <= 25 ? 5 : 10;
+      const yMax = Math.ceil(rawMax / yStep) * yStep;
+      const yOf = (v) => padT + plotH - (Math.max(0, v) / yMax) * plotH;
+      const xOf = (i) =>
+        latestHistory.length === 1
+          ? padL + plotW / 2
+          : padL + (i / (latestHistory.length - 1)) * plotW;
+
+      // Grid horizontal + label sumbu Y
+      ctx.font = "11px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (let v = 0; v <= yMax; v += yStep) {
+        const y = yOf(v);
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(padL + plotW, y);
+        ctx.stroke();
+        ctx.fillStyle = "#475569";
+        ctx.fillText(String(v), padL - 6, y);
+      }
+
+      // Garis referensi batas Sepi dan Sedang
+      const drawRefLine = (val, color) => {
+        if (val <= 0 || val > yMax) return;
+        const y = yOf(val);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(padL + plotW, y);
+        ctx.stroke();
+        ctx.restore();
+      };
+      drawRefLine(currentMaxSepi, "#15803d");
+      drawRefLine(currentMaxSedang, "#dc2626");
+
+      // Area fill di bawah garis Total Orang
+      if (latestHistory.length > 1) {
+        ctx.fillStyle = "rgba(29, 78, 216, 0.10)";
+        ctx.beginPath();
+        ctx.moveTo(xOf(0), yOf(0));
+        for (let i = 0; i < latestHistory.length; i++) {
+          ctx.lineTo(xOf(i), yOf(totals[i]));
+        }
+        ctx.lineTo(xOf(latestHistory.length - 1), yOf(0));
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Garis Hanya Kepala (oranye putus-putus)
+      ctx.save();
+      ctx.strokeStyle = "#c2410c";
+      ctx.lineWidth = 1.75;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      for (let i = 0; i < latestHistory.length; i++) {
+        const x = xOf(i);
+        const y = yOf(heads[i]);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Garis Total Orang (biru solid)
+      ctx.strokeStyle = "#1d4ed8";
+      ctx.lineWidth = 2.25;
+      ctx.beginPath();
+      for (let i = 0; i < latestHistory.length; i++) {
+        const x = xOf(i);
+        const y = yOf(totals[i]);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Titik terakhir Total Orang
+      const lastIdx = latestHistory.length - 1;
+      ctx.fillStyle = "#1d4ed8";
+      ctx.beginPath();
+      ctx.arc(xOf(lastIdx), yOf(totals[lastIdx]), 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Label waktu sumbu X (awal, tengah, akhir)
+      ctx.fillStyle = "#475569";
+      ctx.textBaseline = "top";
+      const labelIndices = latestHistory.length === 1
+        ? [0]
+        : latestHistory.length === 2
+          ? [0, 1]
+          : [0, Math.floor(lastIdx / 2), lastIdx];
+      labelIndices.forEach((idx, pos) => {
+        ctx.textAlign = pos === 0 && labelIndices.length > 1 ? "left" : pos === labelIndices.length - 1 && labelIndices.length > 1 ? "right" : "center";
+        ctx.fillText(latestHistory[idx].t || "", xOf(idx), padT + plotH + 7);
+      });
+    }
 
     function syncModeUI() {
       const isCamera = modeCamera.checked;
@@ -947,6 +1174,9 @@
       if (data.model_info) {
         applyModelInfo(data.model_info);
       }
+      if (Array.isArray(data.history)) {
+        drawLiveChart(data.history, data.max_sepi, data.max_sedang);
+      }
     }
 
     function setIdle(title, desc, labelText) {
@@ -965,6 +1195,7 @@
       metricBody.textContent = "0";
       metricHead.textContent = "0";
       metricFps.textContent = "0.0";
+      drawLiveChart([], currentMaxSepi, currentMaxSedang);
       stopPolling();
     }
 
@@ -1102,7 +1333,7 @@
       } else {
         const file = videoFileInput.files[0];
         if (!file) {
-          showError("Silakan pilih file video terlebih dahulu.");
+          showError("Silakan pilih file video atau foto terlebih dahulu.");
           return;
         }
         formData.append("video", file);
@@ -1150,7 +1381,7 @@
       showError("");
       setIdle(
         "Stream dihentikan",
-        "Pilih kamera atau unggah file video, lalu tekan Mulai Deteksi.",
+        "Pilih kamera atau unggah file video atau foto, lalu tekan Mulai Deteksi.",
         "Dihentikan"
       );
     });
@@ -1167,8 +1398,13 @@
       }
     });
 
+    window.addEventListener("resize", () => {
+      drawLiveChart(latestHistory, currentMaxSepi, currentMaxSedang);
+    });
+
     syncModeUI();
     updateRangeSummary(maxSepiInput.value, maxSedangInput.value);
+    drawLiveChart([], currentMaxSepi, currentMaxSedang);
   </script>
 </body>
 </html>
