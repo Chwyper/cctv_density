@@ -16,6 +16,7 @@ Aplikasi web demo berbasis Flask untuk mendeteksi dan menghitung jumlah orang da
 
 - [`uv`](https://docs.astral.sh/uv/) terpasang di komputer.
 - Python 3.12 atau 3.13 (akan diunduh otomatis oleh `uv` jika belum tersedia).
+- GPU NVIDIA (opsional): `torch` dan `torchvision` di `pyproject.toml` diambil dari indeks resmi PyTorch build CUDA 12.6 (driver NVIDIA >= 560) di Windows dan Linux, sehingga `uv run` otomatis memakai GPU. Tanpa GPU, aplikasi tetap berjalan di CPU. Cek dengan `uv run python -c "import torch; print(torch.cuda.is_available())"`.
 - File bobot model yang ingin digunakan tersedia di `models_final/` (untuk Sistem `D` wajib ada `yolov8s_coco.pt` dan `model_Creg_best.pt`).
 
 ## Cara Menjalankan

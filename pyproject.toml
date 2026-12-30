@@ -12,8 +12,21 @@ dependencies = [
     "numpy>=1.26",
     "opencv-python>=4.10",
     "scipy>=1.14",
+    "torch>=2.7",
+    "torchvision>=0.22",
     "ultralytics>=8.4",
 ]
 
 [tool.uv]
 package = false
+
+# PyPI hanya menyediakan torch CPU di Windows. Build CUDA 12.6 diambil dari indeks resmi PyTorch
+# (butuh driver NVIDIA >= 560, tetap jalan di CPU bila tidak ada GPU). macOS memakai PyPI.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu126", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cu126", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
